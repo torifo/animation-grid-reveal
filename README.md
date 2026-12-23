@@ -2,7 +2,7 @@
 
 > グリッド線が逐次描画され、コンテンツが面のなかに落ちてくるヒーロー演出。Stripe / Linear 風の静かな立ち上がり。
 
-**Live demo**: `./index.html`
+**Live demo**: https://torifo.github.io/animation-grid-reveal/
 
 ## 概要
 
