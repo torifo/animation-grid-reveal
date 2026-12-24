@@ -1,95 +1,73 @@
-/* ────────────────────────────────────────────
-   A1 · Grid Reveal
-   - 各 .grid-reveal[data-grid-reveal] を初期化
-   - 視窗サイズに応じてグリッド線を生成
-   - 線の描画順序を staggered で割り当て
-   - 線描画完了後にコンテンツがリビールするよう
-     --gr-reveal-base を動的に設定
-   - REPLAY ボタンで再生
-   ──────────────────────────────────────────── */
+/* A1 · Grid Reveal：線を並べて再生の印を付けるだけ。順番・時間・動きを減らす設定は style.css にある */
 
 (() => {
   const init = (root) => {
-    const svg = root.querySelector('.gr-grid');
-    const styles = getComputedStyle(root);
+    const grid = root.querySelector('.gr-grid');
+    let cell, left, top, lines = [];
 
-    const cell = parseFloat(styles.getPropertyValue('--gr-cell')) || 72;
-    const stagger = parseFloat(styles.getPropertyValue('--gr-stagger')) || 40;
-    const draw = parseFloat(styles.getPropertyValue('--gr-draw')) || 700;
-    const contentDelay = parseFloat(styles.getPropertyValue('--gr-content-delay')) || 200;
+    // 横線は上端から、縦線は左右の余りが同じになる所から、1 マスおきに並べる
+    const layout = () => {
+      const w = root.clientWidth, h = root.clientHeight;
+      cell = Math.max(16, parseFloat(getComputedStyle(grid).fontSize));   // --gr-cell を px で（rem や clamp() でも読める）
+      const axis = (vertical, size, start) => {
+        const out = [];
+        for (let k = 1; start + k * cell < size; k++) {
+          out.push({ vertical, at: Math.round(start + k * cell), strong: k % 5 === 0 });   // 丸めるのは 1px の線をにじませないため
+        }
+        return out;
+      };
+      lines = [...axis(false, h, 0), ...axis(true, w, (w - Math.ceil(w / cell) * cell) / 2)];
 
-    const build = () => {
-      const w = root.clientWidth;
-      const h = root.clientHeight;
-      if (!w || !h) return;
-
-      svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
-      svg.innerHTML = '';
-
-      const cols = Math.ceil(w / cell);
-      const rows = Math.ceil(h / cell);
-
-      // Center the grid so margins are even
-      const offsetX = (w - cols * cell) / 2;
-      const offsetY = (h - rows * cell) / 2;
-
-      let i = 0;
-
-      // ── Horizontal lines: top → bottom
-      for (let r = 0; r <= rows; r++) {
-        const y = offsetY + r * cell;
-        const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
-        line.setAttribute('x1', 0);
-        line.setAttribute('y1', y);
-        line.setAttribute('x2', w);
-        line.setAttribute('y2', y);
-        line.style.setProperty('--len', w);
-        line.style.setProperty('--i', i);
-        if (r % 5 === 0) line.classList.add('strong');
-        svg.appendChild(line);
-        i++;
-      }
-
-      // ── Vertical lines: left → right
-      for (let c = 0; c <= cols; c++) {
-        const x = offsetX + c * cell;
-        const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
-        line.setAttribute('x1', x);
-        line.setAttribute('y1', 0);
-        line.setAttribute('x2', x);
-        line.setAttribute('y2', h);
-        line.style.setProperty('--len', h);
-        line.style.setProperty('--i', i);
-        if (c % 5 === 0) line.classList.add('strong');
-        svg.appendChild(line);
-        i++;
-      }
-
-      // ── Content reveals after the LAST line finishes drawing
-      const totalGrid = i * stagger + draw;
-      root.style.setProperty('--gr-reveal-base', `${totalGrid + contentDelay}ms`);
-    };
-
-    // Replay: clear animations, then reflow + restart
-    const replay = () => {
-      root.classList.add('is-replaying');
-      // Force a reflow so animation restarts cleanly
-      void root.offsetHeight;
-      requestAnimationFrame(() => {
-        root.classList.remove('is-replaying');
-        build();
+      // ある線は使い回す。描いている途中で大きさが変わっても、続きから描ける
+      lines.forEach((line, i) => {
+        const el = line.el = grid.children[i] || grid.appendChild(document.createElement('i'));
+        el.classList.toggle('v', line.vertical);
+        el.classList.toggle('strong', line.strong);
+        el.style.cssText = `--i:${i};--at:${line.at}px`;
       });
+      while (grid.children.length > lines.length) grid.lastElementChild.remove();
+      root.style.setProperty('--gr-lines', lines.length);   // 中身は、この本数を描き終えてから現れる
     };
 
-    root.querySelector('[data-replay]')?.addEventListener('click', replay);
-
-    // Build on init + on resize (debounced)
-    build();
-    let t;
-    window.addEventListener('resize', () => {
-      clearTimeout(t);
-      t = setTimeout(replay, 200);
+    const play = () => {
+      root.classList.remove('is-playing');
+      void root.offsetWidth;   // 外したことを確定させて、最初から動かす
+      root.classList.add('is-playing');
+    };
+    root.addEventListener('animationend', () => {
+      if (!root.getAnimations({ subtree: true }).some((a) => a.animationName)) root.classList.remove('is-playing');
     });
+
+    root.querySelectorAll('[data-reveal]').forEach((el) => el.style.setProperty('--n', +el.dataset.reveal || 1));
+    root.querySelectorAll('[data-replay]').forEach((button) => button.addEventListener('click', () => {
+      button.removeAttribute('data-reveal');   // 押したボタンは消さない
+      play();
+    }));
+
+    // 触れているマスを囲む線。マウスも指も同じ道を通る
+    const near = (e) => lines.forEach(({ el, vertical, at }) => {
+      el.classList.toggle('near', Math.abs(at - (vertical ? e.pageX - left : e.pageY - top)) < cell);
+    });
+    root.addEventListener('pointerenter', (e) => {
+      const box = root.getBoundingClientRect();   // 測るのは触れ始めの 1 回だけ
+      left = box.left + scrollX;
+      top = box.top + scrollY;
+      near(e);
+    });
+    root.addEventListener('pointermove', near);
+    root.addEventListener('pointerleave', () => {
+      void root.offsetWidth;   // 軽く叩いただけでも、濃くなった所から戻るように
+      lines.forEach(({ el }) => el.classList.remove('near'));
+    });
+
+    // 画面に入るまで待ち、外に出たら止める
+    root.classList.add('is-away');
+    new IntersectionObserver((entries) => {
+      root.classList.toggle('is-away', !entries.at(-1).isIntersecting);
+    }, { rootMargin: '0px 0px -10%' }).observe(root);
+
+    new ResizeObserver(layout).observe(root);   // 登録した直後にも 1 回呼ばれる
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) play();
   };
 
   document.querySelectorAll('[data-grid-reveal]').forEach(init);

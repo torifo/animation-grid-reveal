@@ -7,7 +7,7 @@
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 :where(html,body){line-break:strict;word-break:normal;overflow-wrap:break-word}
 :where(h1,h2,h3,h4){text-wrap:balance}
-:where(p,li){text-wrap:pretty}
+:where(p,li,.var span){text-wrap:pretty;word-break:keep-all;overflow-wrap:anywhere}   /* 折れるのは句読点と <wbr> の所だけ */
 
 :root{
   --bg:#f4f3ee;
@@ -16,21 +16,14 @@
   --line:#d8d6cc;
   --paper:#fff;
   --hi:#ff2d55;
+  --hi-text:#d4103a;   /* 文字にする赤。--hi は面と線だけに使う */
   --alt:#0066ff;
   --font:'DM Sans','Noto Sans JP',sans-serif;
-  --mono:'JetBrains Mono',monospace;
-
-  /* ── Component variables (tweak these) ── */
-  --gr-cell:72px;                       /* マス目の 1 辺 */
-  --gr-line:rgba(10,10,10,.12);         /* 通常の線 */
-  --gr-line-strong:rgba(10,10,10,.30);  /* 10 マス毎の強調線 */
-  --gr-draw:700ms;                      /* 1 本を描く時間 */
-  --gr-stagger:40ms;                    /* 線間スタガー */
-  --gr-content-delay:200ms;             /* 線完了→コンテンツ開始 */
-  --gr-reveal:800ms;                    /* 1 コンテンツのフェード時間 */
+  --mono:'JetBrains Mono','Noto Sans JP',monospace;
 }
 
-html{scroll-behavior:smooth}
+html{scroll-padding-top:64px}
+@media(prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
 body{
   background:var(--bg);color:var(--ink);
   font-family:var(--font);font-weight:400;line-height:1.65;
@@ -41,47 +34,95 @@ a{color:inherit;text-decoration:none}
 /* ─── HEADER ─── */
 header.site{
   position:sticky;top:0;z-index:50;background:var(--bg);
-  padding:1rem clamp(1.2rem,4vw,3rem);
+  padding:.25rem clamp(1.2rem,4vw,3rem);
   display:flex;align-items:center;justify-content:space-between;gap:1rem;
   border-bottom:1px solid var(--ink);
 }
+.skip{position:fixed;left:.5rem;top:.5rem;z-index:60;padding:.8em 1.2em;background:var(--ink);color:var(--bg);translate:0 -200%}
+.skip:focus{translate:none}
+:focus-visible{outline:2px solid var(--alt);outline-offset:3px}
 .back{
-  font-family:var(--mono);font-size:.78rem;letter-spacing:.18em;
-  display:inline-flex;align-items:center;gap:.6em;
+  display:inline-flex;align-items:center;gap:.8em;min-height:46px;padding:0;border:0;background:none;color:inherit;cursor:pointer;
+  font:500 .78rem/1.65 var(--mono);letter-spacing:.18em;white-space:nowrap;transition:scale .1s;
 }
-.back .arrow{transition:transform .25s}
-.back:hover .arrow{transform:translateX(-.3em)}
-.cell-marker{
-  font-family:var(--mono);font-size:.78rem;letter-spacing:.22em;color:var(--hi);
+.back:active{scale:.97}
+.back .here,.anim-index .here{fill:var(--hi)}
+.back .here{transform-box:fill-box;transform-origin:center;transition:scale .25s cubic-bezier(.16,1,.3,1)}
+.back:hover .here,.back:has(+ .cell-marker + :popover-open) .here{scale:1.35}
+.cell-marker{font-family:var(--mono);font-size:.78rem;letter-spacing:.22em;line-height:1.35;text-align:right;color:var(--hi-text)}
+@media(max-width:479px){.back .wide{display:none}}
+
+/* ─── INDEX：16 本の一覧（種類 × 使いどころ） ─── */
+.anim-index{
+  position:fixed;inset:55px auto auto 0;width:min(100%,56rem);margin:0;padding:.6rem clamp(1.2rem,4vw,3rem) 1.2rem;
+  color:var(--ink);background:var(--paper);border:1px solid var(--ink);border-width:0 1px 1px 0;
+  opacity:0;translate:0 -10px;
+  transition:opacity .22s,translate .28s cubic-bezier(.16,1,.3,1),display .28s allow-discrete,overlay .28s allow-discrete;
+}
+.anim-index:popover-open{opacity:1;translate:none}
+@starting-style{.anim-index:popover-open{opacity:0;translate:0 -10px}}
+.anim-index ul{list-style:none;display:grid;grid-template-columns:1fr 1fr}
+.anim-index b,.anim-index .use{font-size:.75rem;font-weight:500;letter-spacing:.12em;color:var(--muted)}
+.anim-index b{display:block;padding-top:.7rem}
+.anim-index .use{display:none}
+.anim-index a{
+  display:flex;align-items:center;min-height:46px;padding:0 .2rem;border-bottom:1px solid var(--line);font-size:.92rem;font-weight:500;
+  background:linear-gradient(var(--ink) 0 0) 0 100%/0 2px no-repeat;transition:background-size .28s cubic-bezier(.16,1,.3,1);
+}
+.anim-index a:hover,.anim-index a:focus-visible{background-size:100% 2px}
+.anim-index a[aria-current]{color:var(--hi-text);background:linear-gradient(var(--hi) 0 0) 0 100%/100% 2px no-repeat}
+@media(min-width:780px){
+  .anim-index .use{display:grid;grid-template-columns:5rem repeat(4,1fr);gap:1rem;padding:.5rem 0}
+  .anim-index .row{display:grid;grid-template-columns:5rem 1fr;gap:1rem;align-items:center}
+  .anim-index b{padding:0}
+  .anim-index ul{grid-template-columns:repeat(4,1fr);gap:0 1rem}
 }
 
 /* ────────────────────────────────────────────
    COMPONENT: .grid-reveal
-   これが移植する対象
+   これが移植する対象（END COMPONENT までと script.js だけで動く）
    ──────────────────────────────────────────── */
+:where(.grid-reveal,.grid-reveal *){box-sizing:border-box}
+:where(.grid-reveal){
+  /* ── 調整する値 ── */
+  --gr-cell:72px;                       /* マス目の 1 辺 */
+  --gr-line:rgba(10,10,10,.12);         /* 通常の線 */
+  --gr-line-strong:rgba(10,10,10,.30);  /* 5 マス毎の強調線 */
+  --gr-line-near:rgba(10,10,10,.60);    /* 触れたマスを囲む線 */
+  --gr-draw:700ms;                      /* 1 本を描く時間 */
+  --gr-stagger:40ms;                    /* 線間スタガー */
+  --gr-content-delay:200ms;             /* 線完了→コンテンツ開始 */
+  --gr-reveal:800ms;                    /* 1 コンテンツのフェード時間 */
+  /* ── 色：頁に同じ役の変数があればそれを使う ── */
+  --gr-bg:var(--bg,#f4f3ee);
+  --gr-ink:var(--ink,#0a0a0a);
+  --gr-muted:var(--muted,#6a6a6a);
+  --gr-hi:var(--hi,#ff2d55);
+}
+
 .grid-reveal{
+  --gr-start:calc(var(--gr-lines,0)*var(--gr-stagger) + var(--gr-draw) + var(--gr-content-delay));  /* 中身が現れ始める時刻 */
   position:relative;
   min-height:min(82vh,720px);
-  overflow:hidden;
-  background:var(--bg);
+  color:var(--gr-ink);background:var(--gr-bg);
   isolation:isolate;
+  touch-action:pan-y pinch-zoom;        /* 縦の流しと拡大は頁に任せ、横の動きだけ受け取る */
 }
 
 .gr-grid{
-  position:absolute;inset:0;width:100%;height:100%;
-  pointer-events:none;z-index:0;
+  position:absolute;inset:0;z-index:0;
+  pointer-events:none;
+  font-size:var(--gr-cell);             /* script.js がここから 1 マスを px で読む */
 }
-.gr-grid line{
-  stroke:var(--gr-line);
-  stroke-width:1;
-  fill:none;
-  stroke-dasharray:var(--len);
-  stroke-dashoffset:var(--len);
-  animation:gr-draw var(--gr-draw) cubic-bezier(.6,.2,.2,1) forwards;
-  animation-delay:calc(var(--i,0) * var(--gr-stagger));
+.gr-grid i{                             /* 横線：左から右へ */
+  --gr-from:0 1;
+  position:absolute;top:var(--at);left:0;width:100%;height:1px;
+  background:var(--gr-line);transform-origin:0 0;
+  transition:background-color .6s;
 }
-.gr-grid line.strong{stroke:var(--gr-line-strong)}
-@keyframes gr-draw{ to { stroke-dashoffset:0; } }
+.gr-grid .v{--gr-from:1 0;top:0;left:var(--at);width:1px;height:100%}   /* 縦線：上から下へ */
+.gr-grid .strong{background:var(--gr-line-strong)}
+.gr-grid .near{background:var(--gr-line-near);transition:none}
 
 .gr-content{
   position:relative;z-index:2;
@@ -89,78 +130,79 @@ header.site{
   padding:clamp(4rem,12vh,8rem) clamp(1.5rem,5vw,4rem) clamp(3rem,8vh,5rem);
   display:flex;flex-direction:column;align-items:flex-start;gap:1.2rem;
 }
-.gr-content > *{
-  opacity:0;transform:translateY(.6em);
-  animation:gr-reveal var(--gr-reveal) cubic-bezier(.2,.7,.2,1) forwards;
-  /* Delay computed via --gr-reveal-base + index */
-  animation-delay:calc(var(--gr-reveal-base,0ms) + (var(--n,1) - 1) * 90ms);
-}
-@keyframes gr-reveal{
-  to{opacity:1;transform:translateY(0)}
-}
-
-.gr-content [data-reveal="1"]{--n:1}
-.gr-content [data-reveal="2"]{--n:2}
-.gr-content [data-reveal="3"]{--n:3}
-.gr-content [data-reveal="4"]{--n:4}
-.gr-content [data-reveal="5"]{--n:5}
-.gr-content [data-reveal="6"]{--n:6}
 
 .gr-kicker{
-  font-family:var(--mono);font-size:.74rem;letter-spacing:.25em;
-  padding:.3em .9em;border:1px solid var(--ink);
-  background:var(--bg);
+  font-family:var(--mono,ui-monospace,monospace);font-size:.78rem;letter-spacing:.2em;
+  padding:.3em .9em;border:1px solid var(--gr-ink);
+  background:var(--gr-bg);
 }
 
 .gr-title{
+  margin:0;
   font-weight:700;
-  font-size:clamp(2.6rem,8vw,5.8rem);
+  font-size:clamp(min(2.6rem,11.5vw),8vw,5.8rem);
   line-height:1;letter-spacing:-.02em;
 }
-.gr-title span{display:inline-block}
+.gr-title [data-reveal]{display:inline-block}
 .gr-title .accent{
-  background:linear-gradient(transparent 62%,var(--hi) 62%,var(--hi) 92%,transparent 92%);
-  padding:0 .08em;
+  margin:0 -.08em;padding:0 .08em;
+  background:linear-gradient(transparent 59%,var(--gr-hi) 59% 82%,transparent 82%);
+  -webkit-box-decoration-break:clone;box-decoration-break:clone;   /* 折れた行ごとに、文字のある所だけへ引く */
 }
 
 .gr-lead{
+  --gr-veil:color-mix(in srgb,var(--gr-bg) 70%,transparent);   /* 小さな文字のうしろだけ、線を薄くする */
+  margin:.6rem 0 0;max-width:36em;
   font-size:clamp(1rem,1.3vw,1.1rem);
-  color:var(--muted);
-  max-width:36em;
-  margin-top:.6rem;
+  color:var(--gr-muted);background:var(--gr-veil);box-shadow:0 0 .5em .3em var(--gr-veil);
 }
 
 .gr-replay{
   display:inline-flex;align-items:center;gap:.7em;
-  margin-top:1.2rem;
-  padding:.7em 1.2em;
-  background:var(--ink);color:#fff;border:none;
-  font-family:var(--mono);font-size:.74rem;letter-spacing:.2em;
+  min-height:46px;margin-top:1.2rem;padding:0 1.4em;
+  background:var(--gr-ink);color:var(--gr-bg);border:none;
+  font:500 .78rem/1.65 var(--mono,ui-monospace,monospace);letter-spacing:.2em;
   cursor:pointer;
-  transition:transform .2s,box-shadow .2s;
+  transition:translate .2s,box-shadow .2s;
 }
-.gr-replay:hover{transform:translate(-2px,-2px);box-shadow:4px 4px 0 var(--hi)}
+@media(hover:hover){.gr-replay:hover{translate:-2px -2px;box-shadow:4px 4px 0 var(--gr-hi)}}
+.gr-replay:active{translate:2px 2px;box-shadow:none;transition-duration:.05s}
 .gr-replay .dot{
   width:.55em;height:.55em;border-radius:50%;
-  background:var(--hi);
-  animation:gr-blink 1.4s ease-in-out infinite;
-}
-@keyframes gr-blink{
-  0%,100%{opacity:1}
-  50%{opacity:.3}
+  background:var(--gr-hi);
 }
 
-/* Replay: re-trigger animations by toggling a class */
-.grid-reveal.is-replaying .gr-grid line,
-.grid-reveal.is-replaying .gr-content > *{
-  animation:none;
-  opacity:0;
+/* 動きは、script.js が is-playing を付けている間だけ。JS が無いとき・印刷では最初から全部見える */
+@media screen{
+  .grid-reveal.is-playing .gr-grid i{
+    animation:gr-draw var(--gr-draw) cubic-bezier(.6,.2,.2,1) calc(var(--i)*var(--gr-stagger)) backwards var(--gr-state,running);
+  }
+  .grid-reveal.is-playing [data-reveal]{
+    animation:gr-arrive var(--gr-reveal) cubic-bezier(.2,.7,.2,1) calc(var(--gr-start) + (var(--n,1) - 1)*90ms) backwards var(--gr-state,running);
+  }
+  .grid-reveal.is-playing [data-reveal]:focus-within{animation:none}       /* キーで先に届いたら、待たずに見せる */
+  .grid-reveal.is-playing .gr-replay .dot{animation:gr-blink calc(var(--gr-start)/2) ease-in-out 2 var(--gr-state,running)}
+}
+.grid-reveal.is-away{--gr-state:paused}                                    /* 画面の外では止める */
+@keyframes gr-draw{from{scale:var(--gr-from)}}
+@keyframes gr-arrive{from{opacity:0;translate:0 min(-.3em,-10px)}}
+@keyframes gr-blink{50%{opacity:.3}}
+@keyframes gr-fade{from{opacity:0}}
+
+/* 動きを減らす設定：script.js は自動で再生しない。REPLAY を押したときだけ、動かさずに順に浮かび上がる */
+@media(prefers-reduced-motion:reduce){
+  .grid-reveal.is-playing :is(.gr-grid i,[data-reveal]){animation-name:gr-fade}
+  .grid-reveal.is-playing .gr-replay .dot{animation:none}
+  .gr-replay:is(:hover,:active){translate:none}
 }
 
 /* ────────────────────────────────────────────
    END COMPONENT
    ──────────────────────────────────────────── */
 
+
+/* ─── この頁だけ ─── */
+.gr-lead{word-break:keep-all;overflow-wrap:anywhere}   /* <wbr> を入れた文節で折る */
 
 /* ─── Notes section (this page only) ─── */
 section.notes{
@@ -186,13 +228,15 @@ section.notes{
 }
 .note-no{
   position:absolute;top:1rem;right:1rem;
-  font-family:var(--mono);font-size:.7rem;letter-spacing:.2em;color:var(--muted);
+  font-family:var(--mono);font-size:.75rem;letter-spacing:.2em;color:var(--muted);
 }
-.note h3{font-size:1.02rem;font-weight:700;margin-bottom:.7rem;letter-spacing:.02em}
-.note p{font-size:.86rem;color:var(--muted);line-height:1.8}
+.note h3{font-size:1.02rem;font-weight:700;margin-bottom:.7rem;letter-spacing:.02em;padding-right:2.4rem}
+.note p{font-size:.86rem;color:var(--muted);line-height:1.8;word-break:keep-all;overflow-wrap:anywhere}
+.note p span{display:inline-block}   /* 名前と説明を離さずに折る */
 .note code{
-  font-family:var(--mono);font-size:.85em;
+  font-family:var(--mono);font-size:.9em;
   background:var(--bg);padding:.1em .35em;border:1px solid var(--line);
+  display:inline-block;max-width:100%;overflow-wrap:anywhere;line-height:1.5;   /* 短い名前は途中で折らない */
 }
 
 .sub-h{
@@ -202,12 +246,12 @@ section.notes{
 }
 
 .vars{
-  display:grid;grid-template-columns:1fr;gap:0;
+  display:grid;grid-template-columns:minmax(9rem,auto) 1fr auto;gap:0;
   border:1px solid var(--ink);background:var(--paper);
 }
 .var{
   display:grid;
-  grid-template-columns:minmax(9rem,auto) 1fr auto;
+  grid-column:1/-1;grid-template-columns:subgrid;
   gap:1rem;
   padding:.8rem 1rem;
   border-bottom:1px solid var(--line);
@@ -215,7 +259,7 @@ section.notes{
 }
 .var:last-child{border-bottom:none}
 .var code{
-  font-family:var(--mono);font-size:.82rem;color:var(--hi);
+  font-family:var(--mono);font-size:.82rem;color:var(--hi-text);
   font-weight:500;
 }
 .var span{font-size:.85rem;color:var(--muted);line-height:1.5}
@@ -224,6 +268,7 @@ section.notes{
   color:var(--ink);background:var(--bg);
   padding:.15em .55em;border:1px solid var(--line);
   white-space:nowrap;
+  justify-self:end;
 }
 @media(max-width:680px){
   .var{grid-template-columns:1fr;gap:.3rem;padding:.9rem 1rem}
@@ -234,14 +279,8 @@ section.notes{
 footer{
   padding:2rem clamp(1.2rem,4vw,3rem) 1.5rem;
   display:flex;flex-wrap:wrap;gap:1rem;justify-content:space-between;align-items:center;
-  font-family:var(--mono);font-size:.72rem;letter-spacing:.2em;color:var(--muted);
+  font-family:var(--mono);font-size:.75rem;letter-spacing:.2em;color:var(--muted);
   border-top:1px solid var(--ink);
 }
-footer a{color:var(--ink)}
-
-/* Reduced motion: skip the show */
-@media (prefers-reduced-motion: reduce){
-  .gr-grid line{animation:none;stroke-dashoffset:0}
-  .gr-content > *{animation:none;opacity:1;transform:none}
-  .gr-replay .dot{animation:none}
-}
+footer a{display:inline-flex;align-items:center;gap:.5em;min-height:46px;color:var(--ink);letter-spacing:.08em;background:linear-gradient(currentColor 0 0) 0 78%/0 1px no-repeat;transition:background-size .28s cubic-bezier(.16,1,.3,1)}
+footer a:hover,footer a:focus-visible{background-size:100% 1px}
